@@ -21,3 +21,10 @@ WebView2Runtime/
 *.zip
 *.7z
 *.rar
+
+# Local-only, not for release
+promo/
+project-control/
+online-hightea.html
+node_modules/
+.deepseek-harness/

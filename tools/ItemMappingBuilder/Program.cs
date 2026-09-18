@@ -8,7 +8,27 @@ using Lumina.Excel;
 const int BatchSize = 100;
 
 var sqpackPath = args.Length > 0 ? args[0] : @"E:\ff14\最终幻想XIV\game\sqpack";
-var outputPath = args.Length > 1 ? args[1] : @"E:\study\ff14\data\item_mapping.min.json";
+var outputPath = args.Length > 1 ? args[1] : ResolveDefaultOutputPath();
+
+// Resolve the mapping output relative to the repository root so the tool keeps
+// working when the project folder is moved. The repo root is the ancestor
+// directory that contains a "data" folder (where item_mapping.min.json lives).
+static string ResolveDefaultOutputPath()
+{
+    // Walk up from the build output directory (tools/ItemMappingBuilder/bin/...)
+    // until we find a directory containing a "data" folder, then target the
+    // mapping file inside it. Falls back to the current working directory.
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir is not null)
+    {
+        if (Directory.Exists(Path.Combine(dir.FullName, "data")))
+        {
+            return Path.Combine(dir.FullName, "data", "item_mapping.min.json");
+        }
+        dir = dir.Parent;
+    }
+    return Path.Combine(Directory.GetCurrentDirectory(), "data", "item_mapping.min.json");
+}
 
 using var gameData = new GameData(sqpackPath);
 var zhSheet = gameData.Excel.GetSheet<RawRow>(Language.ChineseSimplified, "Item");
