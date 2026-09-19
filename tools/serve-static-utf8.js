@@ -17,6 +17,7 @@ const publicFiles = new Set([
   "party-finder.css",
   "styles.css",
   "data/item_mapping.min.json",
+  "data/item_aliases.json",
 ]);
 const iconSources = [
   "https://cafemaker.wakingsands.com/i/",
@@ -55,7 +56,13 @@ function resolveRequestPath(url) {
   const resolved = path.resolve(root, path.normalize(relativePath));
   if (!isPathWithinRoot(root, resolved)) return null;
   const publicPath = path.relative(root, resolved).split(path.sep).join("/");
-  if (!publicFiles.has(publicPath)) return null;
+  // ES module files live under js/. Any *.js inside that dir is a public asset
+  // so new modules don't each need to be registered in publicFiles.
+  const isModuleFile =
+    publicPath.startsWith("js/") &&
+    publicPath.endsWith(".js") &&
+    !publicPath.includes("..");
+  if (!publicFiles.has(publicPath) && !isModuleFile) return null;
   return resolved;
 }
 

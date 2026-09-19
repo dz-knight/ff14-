@@ -1,4 +1,35 @@
-# FF14 物价百科桌面端 v1.1.3 更新说明
+# FF14 物价百科桌面端 v1.1.4 更新说明
+
+## v1.1.4
+
+维护与重构版本：前端代码结构整理 + 维护工具链就位，无面向用户的功能变化。
+
+### 主要变化
+
+- **前端拆分为 ES 模块**：原 4,171 行单文件 `app.js` 拆成 `js/` 下 14 个职责单一的模块（state/utils/net/theme/item-mapping/wiki/market/npc-shops/quest/sales-ranking/recipe-profit/search 等），`app.js` 变为约 180 行的入口；`index.html` 以 `type="module"` 加载。模块间为单向依赖，无循环。
+- **国服译名差异改为数据维护**：原先硬编码在代码里的物品别名（如「特供硅砂（检）」的空格变体）移入 `data/item_aliases.json`，运行时经 `registerItemAliases` 加载。今后遇到国服译名/括号空格差异，**改数据文件即可，不必发新版**。
+- **版本号单一来源**：新增 `version.json` + `tools/sync-version.js`，改一个文件即可把版本号同步进 `index.html`、`publish_app.bat`、`.csproj`、`package.json`。
+- **`npm test`**：新增 `package.json`，`npm test` 一条命令跑全部 6 个 Node 回归套件；回归测试已改为读取拆分后的真模块。
+- **`update_mapping.bat`**：国服版本更新后一键重新生成 `data/item_mapping.min.json`，输出自动定位到本仓库 `data/`。
+- **服务器放行模块文件**：本地静态服务器（桌面 `LocalStaticServer` 与 `tools/serve-static-utf8.js`）放行 `js/*.js` 与 `data/item_aliases.json`。
+- **桌面打包**：`.csproj` 现在会把 `js/` 目录一并拷入 `wwwroot`，发布版包含全部模块。
+
+### 兼容性
+
+- 网页版（`ff14-web`）同步做了同样的模块拆分，行为一致。
+- 招募（party-finder）、本地排序（search-ranking）、利润计算（market-calculations）仍为独立 UMD 脚本，未改动。
+
+### 验证
+
+- `npm test`：6 个 Node 回归套件全部通过（含 17,323 条映射物品的品质覆盖）。
+- `node --check`：全部 `js/*.js` 与 `app.js` 语法通过；模块 import 图经 Node 模拟加载验证无缺失/无循环。
+- `dotnet build desktop/FF14MarketDesktop/FF14MarketDesktop.csproj -c Release`：0 错误。
+
+### 使用与限制
+
+- 桌面端仍要求 .NET 10 自包含运行环境与 WebView2。
+- 译名/括号空格类问题今后优先改 `data/item_aliases.json`；仅当需要全新解析逻辑时才改代码。
+- 市场价格仍依赖 Universalis 玩家上传数据；第三方接口可用性不在本版本承诺范围。
 
 ## v1.1.3
 

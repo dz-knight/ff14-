@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "notes": "Extra Chinese-name aliases that differ from the canonical client name. Map an alternate/spaced/mis-translated query onto a real itemId. Maintained here so a CN naming discrepancy is a data edit, not a code release. Loaded by the app at runtime and merged into KNOWN_ITEM_ALIASES.",
+  "aliases": {
+    "第四期重建用的特供硅砂（检）": {
+      "itemId": 31999,
+      "name": "第四期重建用的特供硅砂 （检）",
+      "englishName": "Approved Grade 4 Artisanal Skybuilders' Silex",
+      "icon": "023000/023831.png",
+      "description": "第四期伊修加德重建工程使用的已检验特供硅砂。"
+    },
+    "第四期重建用的特供硅沙（检）": {
+      "itemId": 31999,
+      "name": "第四期重建用的特供硅砂 （检）",
+      "englishName": "Approved Grade 4 Artisanal Skybuilders' Silex",
+      "icon": "023000/023831.png",
+      "description": "第四期伊修加德重建工程使用的已检验特供硅砂。"
+    }
+  }
+}

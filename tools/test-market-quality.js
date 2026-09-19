@@ -3,11 +3,51 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const root = path.join(__dirname, "..");
-const source = fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n");
+
+// app.js was split into ES modules under js/. Concatenate every module and
+// strip import/export so the source reads like the old single-file app.js.
+function loadCombinedSource() {
+  const jsDir = path.join(root, "js");
+  const entry = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const moduleOrder = [
+    "utils.js", "state.js", "net.js", "debug-log.js", "theme.js",
+    "search-history.js", "item-mapping.js", "wiki.js", "market.js",
+    "npc-shops.js", "quest.js", "sales-ranking.js", "recipe-profit.js",
+    "search.js",
+  ];
+  const modules = moduleOrder
+    .filter((f) => fs.existsSync(path.join(jsDir, f)))
+    .map((f) => fs.readFileSync(path.join(jsDir, f), "utf8"));
+  return (entry + "\n" + modules.join("\n"))
+    .replace(/^import[^\n]*$/gm, "")
+    .replace(/^export\s+(async\s+function|function|const|let|var|class)/gm, "$1")
+    .replace(/^export\s*\{[^}]*\}\s*;?\s*$/gm, "")
+    .replace(/^export\s+default\s+/gm, "")
+    .replace(/\r\n/g, "\n");
+}
+
+const source = loadCombinedSource();
 
 function section(startMarker, endMarker) {
   const start = source.indexOf(startMarker);
-  const end = source.indexOf(endMarker, start);
+  let end = source.indexOf(endMarker, start);
+  // After the ES-module split, function order differs from the old single
+  // file, so the end marker may now appear before startMarker. Fall back to
+  // brace-matching: find the function's own closing brace instead.
+  if (!(end > start)) {
+    const open = source.indexOf("{", start);
+    assert.ok(open > start, `no opening brace after: ${startMarker}`);
+    let depth = 0;
+    end = open;
+    for (; end < source.length; end++) {
+      const ch = source[end];
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) { end++; break; }
+      }
+    }
+  }
   assert.ok(start >= 0 && end > start, startMarker);
   return source.slice(start, end);
 }
@@ -20,6 +60,9 @@ function createHarness() {
     dom: { marketOverview: {}, priceTableBody: {}, itemOverview: {}, worldFilter: { value: "" } },
     document: { addEventListener: (type, callback) => listeners.set(type, callback) },
     Element: class {},
+    window: {},
+    MAX_SEARCH_QUERY_LENGTH: 256,
+    formatWikiSearchQuery: (v) => String(v || ""),
     ENCYCLOPEDIA_API: "https://example.invalid",
     getItemAliasMeta: () => null,
     fetchJson: async () => { throw new Error("百科接口离线"); },
@@ -36,11 +79,31 @@ function createHarness() {
     buildWikiSearchUrl: () => "",
   };
   vm.createContext(context);
+  // After the ES-module split, the quality block (getActiveMarketQuality … the
+  // data-market-quality click listener) spans market.js + the app.js entry's
+  // trailing listener. Slice market.js from getActiveMarketQuality to its end,
+  // then append the click listener from app.js so the delegated handler exists.
+  const stripModule = (src) => src
+    .replace(/^import[^\n]*$/gm, "")
+    .replace(/^export\s+(async\s+function|function|const|let|var|class)/gm, "$1")
+    .replace(/^export\s*\{[^}]*\}\s*;?\s*$/gm, "")
+    .replace(/^export\s+default\s+/gm, "")
+    .replace(/\r\n/g, "\n");
+  const marketSrc = stripModule(fs.readFileSync(path.join(root, "js", "market.js"), "utf8"));
+  const marketQualityBlock = marketSrc.slice(marketSrc.indexOf("getActiveMarketQuality") >= 0
+    ? marketSrc.indexOf("getActiveMarketQuality") - "function ".length
+    : 0);
+  const appSrc = stripModule(fs.readFileSync(path.join(root, "app.js"), "utf8"));
+  const qualityListenerIdx = appSrc.indexOf('[data-market-quality]');
+  const qualityListener = qualityListenerIdx >= 0
+    ? appSrc.slice(appSrc.lastIndexOf("document.addEventListener", qualityListenerIdx))
+    : "";
   vm.runInContext([
     section("async function fetchItemWithFallback(", "async function getQuest("),
     section("function getAliasDisplayName(", "async function openWikiSearch("),
     section("function renderItemOverview(", "function renderQuestOverview("),
-    source.slice(source.indexOf("function getActiveMarketQuality(")),
+    marketQualityBlock,
+    qualityListener,
   ].join("\n"), context);
   context.clickQuality = (quality) => {
     const target = new context.Element();

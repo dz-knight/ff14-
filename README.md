@@ -1,4 +1,4 @@
-# FF14 物价百科 v1.1.3
+# FF14 物价百科 v1.1.4
 
 面向《最终幻想 XIV》国服玩家的桌面查价工具。
 
@@ -112,16 +112,45 @@ publish_app.bat
 
 ## 本地验证
 
+一条命令跑全部前端回归（6 个 Node 测试套件）：
+
+```powershell
+npm test
+```
+
+桌面端专项：
+
+```powershell
+npm run test:desktop   # dotnet 桌面壳测试
+npm run build          # dotnet build Release
+```
+
+或直接逐条：
+
 ```powershell
 node --check app.js
-node --check party-finder.js
 node tools/test-app-regressions.js
 node tools/test-static-server.js
 node tools/test-party-finder.js
 node tools/test-search-ranking.js
 node tools/test-market-calculations.js
+node tools/test-market-quality.js
 dotnet run --project tools/FF14MarketDesktop.Tests/FF14MarketDesktop.Tests.csproj -c Release
 dotnet build desktop/FF14MarketDesktop/FF14MarketDesktop.csproj -c Release
+```
+
+## 版本发布
+
+版本号集中在 `version.json`，改完一条命令同步到 `index.html` / `publish_app.bat` / `csproj` / `package.json`：
+
+```powershell
+node tools/sync-version.js
+```
+
+国服版本更新后重新生成双语映射表（自动定位本仓库 `data/` 目录，无需再改代码）：
+
+```bat
+update_mapping.bat [sqpack路径]
 ```
 
 ## 项目结构
@@ -129,14 +158,21 @@ dotnet build desktop/FF14MarketDesktop/FF14MarketDesktop.csproj -c Release
 ```text
 ff14/
   desktop/FF14MarketDesktop/   # WinForms + WebView2 桌面壳
-  data/                        # 内置数据
+  data/item_mapping.min.json   # 双语物品映射（ItemMappingBuilder 生成）
+  data/item_aliases.json       # 国服译名差异别名表（运行时加载）
+  js/                          # ES 模块（自 app.js 拆出）
+    state.js  utils.js  net.js  debug-log.js  theme.js
+    search-history.js  item-mapping.js  wiki.js  market.js
+    npc-shops.js  quest.js  sales-ranking.js  recipe-profit.js  search.js
   tools/ItemMappingBuilder/    # 双语映射表生成工具
-  index.html                   # 前端入口
-  app.js                       # 前端逻辑
-  search-ranking.js            # 本地模糊搜索排序
-  party-finder.js              # 国服招募查询逻辑
+  index.html                   # 前端入口（type="module" 加载 app.js）
+  app.js                       # 入口模块（事件绑定 + 启动引导）
+  search-ranking.js            # 本地模糊搜索排序（独立 UMD）
+  party-finder.js              # 国服招募查询逻辑（独立 UMD）
   party-finder.css             # 招募列表与详情样式
   styles.css                   # 前端样式
+  version.json                 # 单一版本号来源
+  update_mapping.bat           # 一键重生成映射表
 ```
 
 ## 说明

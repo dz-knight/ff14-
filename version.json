@@ -1,7 +1,7 @@
 {
-  "version": "1.1.3",
+  "version": "1.1.4",
   "name": "FF14 Market Encyclopedia (Desktop)",
-  "releaseTag": "v1.1.3",
+  "releaseTag": "v1.1.4",
   "artifactBaseName": "FF14MarketDesktop",
   "notes": "Single source of truth for the release version. Bump ONLY this file, then run node tools/sync-version.js to push it into index.html, publish_app.bat, the csproj, and package.json."
 }

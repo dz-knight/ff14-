@@ -1,6 +1,6 @@
 {
   "name": "ff14-market-desktop",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "private": true,
   "description": "FF14 Market Encyclopedia - desktop edition (WinForms + WebView2)",
   "scripts": {

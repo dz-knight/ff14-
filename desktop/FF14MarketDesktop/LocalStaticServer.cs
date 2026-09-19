@@ -29,7 +29,15 @@ internal sealed class LocalStaticServer : IDisposable
         "party-finder.js",
         "party-finder.css",
         "data/item_mapping.min.json",
+        "data/item_aliases.json",
     };
+
+    // ES module files live under js/. Any *.js file inside that directory is a
+    // public static asset so new modules don't each need to be registered here.
+    private static bool IsPublicModulePath(string relativePath) =>
+        relativePath.StartsWith("js/", StringComparison.OrdinalIgnoreCase)
+        && relativePath.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
+        && !relativePath.Contains("..");
     private static readonly string[] IconSources =
     [
         "https://cafemaker.wakingsands.com/i/",
@@ -215,7 +223,7 @@ internal sealed class LocalStaticServer : IDisposable
     {
         var relative = Path.GetRelativePath(_rootPath, fullPath)
             .Replace(Path.DirectorySeparatorChar, '/');
-        return PublicFiles.Contains(relative);
+        return PublicFiles.Contains(relative) || IsPublicModulePath(relative);
     }
 
     internal static bool IsPathWithinRoot(string rootPath, string candidatePath)
