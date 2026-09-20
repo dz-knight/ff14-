@@ -154,7 +154,14 @@ async function bootstrap() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", bootstrap);
+// ES-module scripts are deferred and may run after DOMContentLoaded has
+// already fired, so gate on readyState rather than only listening for the
+// event — otherwise bootstrap() can silently never run and no events bind.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootstrap);
+} else {
+  bootstrap();
+}
 
 window.addEventListener("popstate", () => {
   const routeLoad = loadFromUrl({ replace: true });

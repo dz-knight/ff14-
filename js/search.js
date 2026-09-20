@@ -1,3 +1,4 @@
+import { ENCYCLOPEDIA_API, SEARCH_RESULT_LIMIT, MAX_SEARCH_QUERY_LENGTH } from "./state.js";
 import { debugLog } from "./debug-log.js";
 import { buildResolvedAliasItems, getItem, getItemAliasMeta, getPreferredItemName, rememberResolvedAlias, resolveKnownItemAlias, searchItems, searchItemsFromMapping } from "./item-mapping.js";
 import { getMarketRows, renderMarketOverview, renderPriceTable } from "./market.js";

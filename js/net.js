@@ -1,3 +1,4 @@
+import { DEFAULT_FETCH_TIMEOUT_MS } from "./state.js";
 export async function fetchJson(url, options = {}) {
   const configuredTimeout = options.timeoutMs;
   const timeoutMs = configuredTimeout === undefined

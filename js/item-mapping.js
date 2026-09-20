@@ -1,3 +1,4 @@
+import { ENCYCLOPEDIA_API, SEARCH_RESULT_LIMIT, SEARCH_REMOTE_TIMEOUT_MS, WIKI_RESOLVER_TIMEOUT_MS } from "./state.js";
 import { debugLog } from "./debug-log.js";
 import { fetchJson } from "./net.js";
 import { KNOWN_ITEM_ALIASES_BY_ID, NORMALIZED_KNOWN_ITEM_ALIASES, registerItemAliases, state } from "./state.js";

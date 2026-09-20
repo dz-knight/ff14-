@@ -1,3 +1,4 @@
+import { ENCYCLOPEDIA_API, SEARCH_RESULT_LIMIT, SEARCH_REMOTE_TIMEOUT_MS, MAX_SEARCH_QUERY_LENGTH } from "./state.js";
 import { debugLog } from "./debug-log.js";
 import { fetchJson } from "./net.js";
 import { FETCH_LIMITS, dom, questColumns, state } from "./state.js";

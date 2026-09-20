@@ -1,3 +1,4 @@
+import { SEARCH_HISTORY_KEY, SEARCH_HISTORY_LIMIT, MAX_SEARCH_QUERY_LENGTH } from "./state.js";
 import { getItem } from "./item-mapping.js";
 import { performSearch } from "./search.js";
 import { dom } from "./state.js";

@@ -1,3 +1,4 @@
+import { MARKET_API, CN_REGION_NAME, SALES_RANKING_LIMIT, MARKET_CACHE_TTL_MS, DEFAULT_FETCH_TIMEOUT_MS } from "./state.js";
 import { getPreferredItemName } from "./item-mapping.js";
 import { fetchJson } from "./net.js";
 import { getSalesRankingScope, renderSalesRankingTabs } from "./sales-ranking.js";

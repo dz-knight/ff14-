@@ -1,5 +1,6 @@
+import { THEME_PREFERENCE_KEY } from "./state.js";
 import { getItem } from "./item-mapping.js";
-import { dom, state } from "./state.js";
+import { DEFAULT_THEME_COLOR, dom, state } from "./state.js";
 
 export function initializeTheme() {
   const saved = loadThemePreference();

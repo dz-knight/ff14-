@@ -1,3 +1,4 @@
+import { ENCYCLOPEDIA_API } from "./state.js";
 import { debugLog } from "./debug-log.js";
 import { getPreferredItemName } from "./item-mapping.js";
 import { fetchJson } from "./net.js";

@@ -1,3 +1,4 @@
+import { MAX_SEARCH_QUERY_LENGTH, ICON_PROXY_ENDPOINT, LOCAL_ICON_PROXY_HOSTS } from "./state.js";
 import { getItemAliasMeta, getPreferredItemNameById, resolveItemViaWikiFallback } from "./item-mapping.js";
 import { escapeHtml, normalizeIconPath } from "./utils.js";
 
