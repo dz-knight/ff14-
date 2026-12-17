@@ -18,6 +18,7 @@ const publicFiles = new Set([
   "styles.css",
   "data/item_mapping.min.json",
   "data/item_aliases.json",
+  "data/catalog.min.json",
 ]);
 const iconSources = [
   "https://cafemaker.wakingsands.com/i/",

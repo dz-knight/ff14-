@@ -13,6 +13,8 @@ var root = Path.Combine(sandbox, "wwwroot");
 Directory.CreateDirectory(root);
 await File.WriteAllTextAsync(Path.Combine(root, "index.html"), "<!doctype html><title>test</title>");
 await File.WriteAllTextAsync(Path.Combine(root, "app.js"), "console.log('test');");
+Directory.CreateDirectory(Path.Combine(root, "data"));
+await File.WriteAllTextAsync(Path.Combine(root, "data", "catalog.min.json"), "{}");
 var siblingSecret = Path.Combine(sandbox, "wwwroot-secret.txt");
 await File.WriteAllTextAsync(siblingSecret, "must not be served");
 
@@ -79,6 +81,11 @@ try
     {
         Assert(staticResponse.StatusCode == HttpStatusCode.OK, "public static file should be served");
         Assert(!staticResponse.Headers.Contains("Access-Control-Allow-Origin"), "wildcard CORS should not be present");
+    }
+
+    using (var catalog = await client.GetAsync("data/catalog.min.json?v=1.1.5"))
+    {
+        Assert(catalog.IsSuccessStatusCode && await catalog.Content.ReadAsStringAsync() == "{}", "catalog should be served");
     }
 
     using (var missingAsset = await client.GetAsync("missing.js"))

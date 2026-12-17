@@ -135,7 +135,7 @@ async function main() {
     },
     {
       id: 4,
-      name: "新 ID 国服数据",
+      name: "繁中服数据",
       created_world_id: 4028,
       created_world: "伊弗利特",
       datacenter: "陸行鳥",
@@ -158,8 +158,8 @@ async function main() {
       updated_at: "2026-08-18T07:40:00Z",
     },
   ]);
-  assert.deepEqual(deduped.map((item) => item.id), [3, 4, 1]);
-  assert.equal(deduped[2].name, "新数据", "newest duplicate wins");
+  assert.deepEqual(deduped.map((item) => item.id), [3, 1]);
+  assert.equal(deduped[1].name, "新数据", "newest duplicate wins");
 
   const oldSnapshot = [
     { id: 40, name: "旧版本", updatedAt: "2026-08-18T07:00:00Z" },
@@ -293,7 +293,7 @@ async function main() {
       if (params.page === 1) {
         return {
           data: [
-            { id: 20, name: "第一页", created_world_id: 4028, datacenter: "陸行鳥", updated_at: "2026-08-18T07:00:00Z" },
+            { id: 20, name: "第一页", created_world_id: 1167, datacenter: "陸行鳥", updated_at: "2026-08-18T07:00:00Z" },
             { id: 99, name: "国际服", created_world_id: 9999, datacenter: "Aether", updated_at: "2026-08-18T07:05:00Z" },
           ],
           pagination: { total: 4, page: 1, perPage: 100, totalPages: 3 },
@@ -302,8 +302,8 @@ async function main() {
       if (params.page === 2) throw new Error("temporary page failure");
       return {
         data: [
-          { id: 20, name: "去重后的新版本", created_world_id: 4028, datacenter: "陸行鳥", updated_at: "2026-08-18T07:20:00Z" },
-          { id: 21, name: "第三页", created_world_id: 4035, datacenter: "陸行鳥", updated_at: "2026-08-18T07:30:00Z" },
+          { id: 20, name: "去重后的新版本", created_world_id: 1167, datacenter: "陸行鳥", updated_at: "2026-08-18T07:20:00Z" },
+          { id: 21, name: "第三页", created_world_id: 1174, datacenter: "陸行鳥", updated_at: "2026-08-18T07:30:00Z" },
         ],
         pagination: { total: 4, page: 3, perPage: 100, totalPages: 3 },
       };
@@ -329,7 +329,7 @@ async function main() {
       if (params.page === 1) {
         return {
           data: [
-            { id: 50, name: "立即显示", created_world_id: 4028, datacenter: "陸行鳥", updated_at: "2026-08-18T08:00:00Z" },
+            { id: 50, name: "立即显示", created_world_id: 1167, datacenter: "陸行鳥", updated_at: "2026-08-18T08:00:00Z" },
           ],
           pagination: { total: 2, page: 1, perPage: 100, totalPages: 2 },
         };
@@ -352,7 +352,7 @@ async function main() {
   assert.deepEqual(slowProgress[0].items.map((item) => item.id), [50]);
   resolveSlowPage({
     data: [
-      { id: 51, name: "后台补充", created_world_id: 4035, datacenter: "陸行鳥", updated_at: "2026-08-18T07:30:00Z" },
+      { id: 51, name: "后台补充", created_world_id: 1174, datacenter: "陸行鳥", updated_at: "2026-08-18T07:30:00Z" },
     ],
     pagination: { total: 2, page: 2, perPage: 100, totalPages: 2 },
   });

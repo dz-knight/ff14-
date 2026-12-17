@@ -186,6 +186,10 @@
     if (!raw || typeof raw !== "object") return null;
     const id = Number(raw.id);
     if (!Number.isSafeInteger(id) || id <= 0) return null;
+    // The TW service uses the same translated DC label as mainland servers.
+    const worldId = Number(raw.created_world_id || raw.home_world_id);
+    if (worldId >= 4028 && worldId <= 4035) return null;
+    if (!worldId && raw.datacenter === "陸行鳥") return null;
     const world = cleanText(raw.created_world, 100);
     const homeWorld = cleanText(raw.home_world, 100);
     const category = cleanText(raw.category, 100);

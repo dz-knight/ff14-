@@ -386,7 +386,7 @@ async function testLoadItemPageCompletes() {
       currentCraftRecipes: new Map(),
     },
     getItemAliasMeta: () => null,
-    dom: { searchInput: { value: "" } },
+    dom: { searchInput: { value: "" }, craftPanel: {}, usagePanel: {}, obtainPanel: {} },
     console: { error() {} },
     getItem: async () => ({ ID: 99, Name: "测试物品", GameContentLinks: {} }),
     getPreferredItemName: (item) => item.Name,

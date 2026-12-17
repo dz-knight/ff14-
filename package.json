@@ -1,10 +1,10 @@
 {
   "name": "ff14-market-desktop",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "private": true,
   "description": "FF14 Market Encyclopedia - desktop edition (WinForms + WebView2)",
   "scripts": {
-    "test": "node tools/test-app-regressions.js && node tools/test-static-server.js && node tools/test-party-finder.js && node tools/test-search-ranking.js && node tools/test-market-calculations.js && node tools/test-market-quality.js",
+    "test": "node tools/test-app-regressions.js && node tools/test-static-server.js && node tools/test-party-finder.js && node tools/test-search-ranking.js && node tools/test-market-calculations.js && node tools/test-market-quality.js && node tools/test-live-modules.mjs",
     "test:desktop": "dotnet run --project tools/FF14MarketDesktop.Tests/FF14MarketDesktop.Tests.csproj -c Release",
     "build": "dotnet build desktop/FF14MarketDesktop/FF14MarketDesktop.csproj -c Release",
     "publish": "publish_app.bat"

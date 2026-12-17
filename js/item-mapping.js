@@ -5,7 +5,7 @@ import { KNOWN_ITEM_ALIASES_BY_ID, NORMALIZED_KNOWN_ITEM_ALIASES, registerItemAl
 import { normalizeIconPath, normalizeSearchKey } from "./utils.js";
 import { buildWikiSearchUrl, formatWikiSearchQuery } from "./wiki.js";
 
-export const ITEM_MAPPING_URL = "./data/item_mapping.min.json?v=20260609-v1";
+export const ITEM_MAPPING_URL = "./data/item_mapping.min.json?v=1.1.5";
 export const ITEM_ALIASES_URL = "./data/item_aliases.json?v=20260918-v1";
 
 // Load the extra CN-name aliases from data/item_aliases.json and register them

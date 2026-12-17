@@ -94,6 +94,7 @@ export async function getMarketRows(itemId) {
       const url = `${MARKET_API}/${encodeURIComponent(dataCenter.name)}/${itemId}`;
       try {
         const payload = await fetchJson(url);
+        if (!Array.isArray(payload?.listings)) throw new Error("市场数据格式无效");
         return buildWorldRowsFromPayload(dataCenter, payload);
       } catch (error) {
         failedDataCenters += 1;
@@ -102,7 +103,7 @@ export async function getMarketRows(itemId) {
       }
     })
   ).then((groups) => {
-    if (failedDataCenters > 0 && state.caches.market.get(itemId)?.promise === promise) {
+    if ((failedDataCenters > 0 || !groups.length) && state.caches.market.get(itemId)?.promise === promise) {
       state.caches.market.delete(itemId);
     }
     return groups.flat().sort((left, right) => {
@@ -176,6 +177,7 @@ export function buildEmptyWorldRow(dataCenter, worldId) {
     unitsForSale: 0,
     qualityStats: finalizeQualityStats(createEmptyQualityStats()),
     lastUploadTime: null,
+    fetchFailed: true,
   };
 }
 
@@ -214,6 +216,7 @@ export function summarizeRegions(worldRows) {
       .sort((a, b) => getSelectedQualityStat(a).minPrice - getSelectedQualityStat(b).minPrice);
     return {
       region,
+      failed: rows.some(row => row.fetchFailed),
       cheapestPrice: getSelectedQualityStat(priced[0] || {}).minPrice ?? null,
     };
   });
@@ -297,6 +300,7 @@ export function renderMarketOverview(item, worldRows) {
   }
 
   const scopedRows = filterRowsBySelectedRegion(worldRows);
+  const failed = scopedRows.some(row => row.fetchFailed);
   const rowsWithPrice = scopedRows
     .filter((row) => getSelectedQualityStat(row).minPrice != null)
     .sort((left, right) => {
@@ -321,7 +325,9 @@ export function renderMarketOverview(item, worldRows) {
     && Number(state.currentEntity.data?.ID) === Number(item?.ID)
     && !worldRows.length;
 
+  const unavailable = failed || (!worldRows.length && state.marketStatus === "error");
   const markup = `
+    ${unavailable ? '<div class="notice notice--warn">部分或全部区服读取失败，下方仅统计已取得的价格。请重新查询。</div>' : ""}
     <div class="market-quality-row" role="group" aria-label="商品品质筛选">
       <span>品质：</span>
       ${qualityOptions.map((entry) => `
@@ -331,8 +337,8 @@ export function renderMarketOverview(item, worldRows) {
     <div class="market-overview-grid">
       <div class="metric-card">
         <div class="metric-card__label">${escapeHtml(modeLabel)} ${escapeHtml(regionLabel)}最低价</div>
-        <div class="metric-card__value">${marketLoading ? "读取中" : cheapest ? formatPrice(getSelectedQualityStat(cheapest).minPrice) : "暂无上架"}</div>
-        <div class="metric-card__detail">${marketLoading ? "正在从 Universalis 读取各国服大区的市场板数据。" : cheapest ? `${escapeHtml(getRowMarketRegion(cheapest))} / ${escapeHtml(cheapest.worldName)}` : `当前大区没有读取到该物品 ${escapeHtml(modeLabel)} 品质的市场板上架。`}</div>
+        <div class="metric-card__value">${marketLoading ? "读取中" : cheapest ? formatPrice(getSelectedQualityStat(cheapest).minPrice) : unavailable ? "读取失败" : "暂无上架"}</div>
+        <div class="metric-card__detail">${marketLoading ? "正在从 Universalis 读取各国服大区的市场板数据。" : cheapest ? `${escapeHtml(getRowMarketRegion(cheapest))} / ${escapeHtml(cheapest.worldName)} · ${uploadAge(cheapest.lastUploadTime)}` : unavailable ? "当前没有可靠报价" : `当前大区没有读取到该物品 ${escapeHtml(modeLabel)} 品质的市场板上架。`}</div>
       </div>
       <div class="metric-card">
         <div class="metric-card__label">已覆盖世界服</div>
@@ -354,7 +360,7 @@ export function renderMarketOverview(item, worldRows) {
       ${regionSummary.map((entry) => `
         <div class="market-chip">
           <span>${escapeHtml(entry.region)}</span>
-          <strong>${entry.cheapestPrice != null ? formatPrice(entry.cheapestPrice) : "暂无"}</strong>
+          <strong>${entry.cheapestPrice != null ? formatPrice(entry.cheapestPrice) : entry.failed ? "读取失败" : "暂无"}</strong>
         </div>
       `).join("")}
     </div>
@@ -363,10 +369,19 @@ export function renderMarketOverview(item, worldRows) {
   dom.marketOverview.innerHTML = wrapCard("市场总览", `${getPreferredItemName(item) || item.Name_en} ${modeLabel} ${regionLabel}价格`, markup);
 }
 
+export function uploadAge(timestamp, now = Date.now()) {
+  if (!timestamp) return "时间未知";
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60000));
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`;
+  return `${Math.floor(minutes / 1440)} 天前 · 可能过期`;
+}
+
 export function renderPriceTable() {
   if (!state.currentWorldRows.length) {
     const loading = state.marketStatus === "loading";
-    dom.priceTableBody.innerHTML = `<tr><td colspan="7" class="table-empty">${loading ? "正在读取 Universalis 价格数据" : "当前页面没有价格数据"}</td></tr>`;
+    dom.priceTableBody.innerHTML = `<tr><td colspan="7" class="table-empty">${loading ? "正在读取 Universalis 价格数据" : state.marketStatus === "error" ? "市场数据读取失败" : "当前页面没有价格数据"}</td></tr>`;
     return;
   }
 
@@ -398,6 +413,10 @@ export function renderPriceTable() {
 
   dom.priceTableBody.innerHTML = rows.map((row) => {
     const stat = getSelectedQualityStat(row);
+    if (row.fetchFailed) {
+      return `<tr><td>${escapeHtml(getRowMarketRegion(row))}</td><td>${escapeHtml(row.region)}</td>
+        <td>${escapeHtml(row.worldName)}</td><td colspan="4">读取失败，请重新查询</td></tr>`;
+    }
     return `
       <tr>
         <td>${escapeHtml(getRowMarketRegion(row))}</td>
@@ -406,7 +425,7 @@ export function renderPriceTable() {
         <td><span class="price-value ${stat.minPrice == null ? "is-missing" : ""}">${stat.minPrice == null ? "暂无上架" : formatPrice(stat.minPrice)}</span></td>
         <td>${formatNumber(stat.listingCount)}</td>
         <td>${formatNumber(stat.unitsForSale)}</td>
-        <td>${formatTime(row.lastUploadTime)}</td>
+        <td title="${formatTime(row.lastUploadTime)}">${uploadAge(row.lastUploadTime)}</td>
       </tr>
     `;
   }).join("");

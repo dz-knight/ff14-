@@ -87,6 +87,19 @@ using var http = new HttpClient
 };
 
 var merged = new List<MappingEntry>(localRows.Count);
+// Preserve reviewed translations when adding newly marketable items.
+var requiredIds = new HashSet<uint>();
+if (args.Contains("--incremental"))
+{
+    var previous = JsonSerializer.Deserialize<MappingFile>(File.ReadAllText(outputPath))
+        ?? throw new InvalidDataException("Invalid mapping");
+    var marketable = await http.GetFromJsonAsync<uint[]>("https://universalis.app/api/v2/marketable")
+        ?? throw new InvalidDataException("Missing marketable IDs");
+    requiredIds = marketable.Except(previous.Entries.Select(e => e.ItemId)).ToHashSet();
+    merged.AddRange(previous.Entries);
+    localRows.RemoveAll(row => !requiredIds.Contains(row.ItemId));
+}
+
 for (var i = 0; i < localRows.Count; i += BatchSize)
 {
     var batch = localRows.Skip(i).Take(BatchSize).ToArray();
@@ -141,10 +154,15 @@ for (var i = 0; i < localRows.Count; i += BatchSize)
     Console.WriteLine($"Processed {Math.Min(i + BatchSize, localRows.Count)}/{localRows.Count}");
 }
 
+var missing = requiredIds.Except(merged.Select(e => e.ItemId)).ToArray();
+if (missing.Length > 0)
+    throw new InvalidDataException($"Missing item IDs: {string.Join(",", missing)}");
+
 var fullOutputPath = Path.GetFullPath(outputPath);
 var outputDirectory = Path.GetDirectoryName(fullOutputPath)
     ?? throw new InvalidOperationException("Output path must include a valid directory.");
 Directory.CreateDirectory(outputDirectory);
+var catalog = LocalCatalog.Build(gameData, zhSheet);
 var temporaryOutputPath = Path.Combine(
     outputDirectory,
     $".{Path.GetFileName(fullOutputPath)}.{Guid.NewGuid():N}.tmp");
@@ -165,7 +183,7 @@ try
             merged.OrderBy(entry => entry.ItemId).ToArray()
         ), new JsonSerializerOptions
         {
-            WriteIndented = false
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = false
         });
         await stream.FlushAsync();
     }
@@ -179,6 +197,7 @@ finally
     }
 }
 
+await File.WriteAllTextAsync(Path.Combine(outputDirectory, "catalog.min.json"), catalog);
 Console.WriteLine($"Wrote {merged.Count} tradable entries to {fullOutputPath}");
 return 0;
 

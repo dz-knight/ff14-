@@ -1,3 +1,4 @@
+import { getCatalogDetails } from "./catalog.js";
 import { ENCYCLOPEDIA_API, SEARCH_RESULT_LIMIT, MAX_SEARCH_QUERY_LENGTH } from "./state.js";
 import { debugLog } from "./debug-log.js";
 import { buildResolvedAliasItems, getItem, getItemAliasMeta, getPreferredItemName, rememberResolvedAlias, resolveKnownItemAlias, searchItems, searchItemsFromMapping } from "./item-mapping.js";
@@ -50,6 +51,7 @@ export async function loadItemPage(itemId, { replace = false } = {}) {
   state.marketStatus = "loading";
   state.currentCraftRecipes = new Map();
   dom.searchInput.value = getPreferredItemName(item);
+  dom.craftPanel.innerHTML = dom.usagePanel.innerHTML = dom.obtainPanel.innerHTML = '<div class="loading">正在读取关联资料</div>';
   renderItemOverview(item);
   renderMarketOverview(item, []);
   renderPriceTable();
@@ -68,7 +70,7 @@ export async function loadItemPage(itemId, { replace = false } = {}) {
   const marketRowsPromise = getMarketRows(itemId);
   marketRowsPromise.then((marketRows) => {
     if (loadToken !== state.entityLoadToken) return;
-    state.marketStatus = "ready";
+    state.marketStatus = marketRows.every(row => row.fetchFailed) ? "error" : "ready";
     state.currentWorldRows = marketRows;
     renderMarketOverview(item, marketRows);
     renderPriceTable();
@@ -80,7 +82,33 @@ export async function loadItemPage(itemId, { replace = false } = {}) {
     renderPriceTable();
   });
 
-  const [marketRows, craftRecipes, usageRecipes, gatherData, relatedQuests, shopSources] = await Promise.all([
+  const local = aliasMeta?.fast ? await getCatalogDetails(itemId, FETCH_LIMITS).catch(error => {
+    console.error("本地配方与商店资料加载失败", error);
+    return null;
+  }) : null;
+  if (loadToken !== state.entityLoadToken) return;
+  if (local) {
+    const enriched = {
+      ...item, localCatalog: true, PriceMid: local.price,
+      GameContentLinks: { ...links, GilShopItem: local.shopIds },
+    };
+    renderObtainPanel(enriched, [], [], local.usage, local.usageCount, local.craftCount, [], local.vendors);
+    renderCraftPanel(local.craft, local.craftCount, []);
+    renderUsagePanel(local.usage, local.usageCount, item.ID);
+    await marketRowsPromise;
+    if (loadToken === state.entityLoadToken) {
+      setBootStatus(state.marketStatus === "error" ? "市场价格读取失败，请重新查询" : `已载入：${getPreferredItemName(item)}`);
+    }
+    return;
+  }
+  if (aliasMeta?.fast) {
+    const warning = '<div class="notice notice--warn">本地关联资料读取失败，请刷新重试。</div>';
+    dom.craftPanel.innerHTML = dom.usagePanel.innerHTML = dom.obtainPanel.innerHTML = warning;
+    setBootStatus("配方和商店资料暂不可用");
+    return;
+  }
+
+  const [, craftRecipes, usageRecipes, gatherData, relatedQuests, shopSources] = await Promise.all([
     marketRowsPromise,
     Promise.all(craftIds.map((id) => getRecipe(id))),
     Promise.all(limitedUsageRecipeIds.map((id) => getRecipe(id))),
@@ -104,10 +132,6 @@ export async function loadItemPage(itemId, { replace = false } = {}) {
     .filter(Boolean)
     .filter((recipe) => Number(recipe.ItemResultTargetID) !== item.ID);
 
-  state.currentWorldRows = marketRows;
-  state.marketStatus = "ready";
-  renderMarketOverview(item, marketRows);
-  renderPriceTable();
   renderObtainPanel(
     item,
     gatherData.filter(Boolean),
@@ -589,7 +613,7 @@ export function updateSearchRoute(keyword, replace = false) {
 }
 
 export function renderObtainPanel(item, gatherData, relatedQuests, usageRecipes, usageRecipeCount, craftRecipeCount, indirectCraftRecipes, shopSources = []) {
-  const gatherMarkup = gatherData.length
+  const gatherMarkup = item.localCatalog ? "" : gatherData.length
     ? `<div class="scroll-panel"><div class="gather-list">${gatherData.map((entry) => renderGatherCard(entry, item)).join("")}</div></div>`
     : `<div class="notice notice--soft">当前没有发现采集来源，可能是商店、任务、掉落或其他系统产出。</div>`;
 
@@ -677,13 +701,13 @@ export function renderObtainPanel(item, gatherData, relatedQuests, usageRecipes,
     <div class="obtain-tags">
       <span class="tag">产出配方 ${craftRecipeCount}</span>
       <span class="tag">用途配方 ${usageRecipeCount}</span>
-      <span class="tag">采集条目 ${gatherData.length}</span>
+      ${item.localCatalog ? "" : `<span class="tag">采集条目 ${gatherData.length}</span>`}
       <span class="tag">商店来源 ${shopSummary.length}</span>
-      <span class="tag">相关任务 ${relatedQuests.length}</span>
+      ${item.localCatalog ? "" : `<span class="tag">相关任务 ${relatedQuests.length}</span>`}
     </div>
   `;
 
-  dom.obtainPanel.innerHTML = wrapCard("获取方式", "如何获得", `${header}${gatherMarkup}${shopMarkup}${usagePreviewMarkup}${indirectCraftMarkup}${sourceMarkup}${questMarkup}`);
+  dom.obtainPanel.innerHTML = wrapCard("获取方式", "如何获得", `${header}${item.localCatalog ? '<p>本地资料包含制作与普通商店信息。采集、任务及其他来源请查看国服 Wiki。</p>' : ""}${gatherMarkup}${shopMarkup}${usagePreviewMarkup}${indirectCraftMarkup}${sourceMarkup}${questMarkup}`);
 }
 
 export function renderCraftPanel(recipes, totalCount, indirectCraftRecipes) {

@@ -30,6 +30,7 @@ internal sealed class LocalStaticServer : IDisposable
         "party-finder.css",
         "data/item_mapping.min.json",
         "data/item_aliases.json",
+        "data/catalog.min.json",
     };
 
     // ES module files live under js/. Any *.js file inside that directory is a

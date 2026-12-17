@@ -118,11 +118,12 @@
     const salesAmount = qualitySummaries.reduce((sum, entry) => sum + entry.salesAmount, 0);
     const averageSalePrice = saleQuantity > 0 && salesAmount > 0 ? salesAmount / saleQuantity : null;
     const uploadTimes = Array.isArray(result?.worldUploadTimes) ? result.worldUploadTimes : [];
-    const scopedUploadTimes = options.scopeWorldId
-      ? uploadTimes.filter((entry) => Number(entry.worldId) === Number(options.scopeWorldId))
+    const priceWorld = pricedQuality?.currentPriceWorldId || options.scopeWorldId;
+    const scopedUploadTimes = priceWorld
+      ? uploadTimes.filter((entry) => Number(entry.worldId) === Number(priceWorld))
       : uploadTimes;
     const uploadTimestamp = maxTimestamp(scopedUploadTimes.map((entry) => entry.timestamp));
-    const updatedAt = maxTimestamp([uploadTimestamp, recentQuality?.recentTimestamp]);
+    const updatedAt = pricedQuality ? uploadTimestamp : recentQuality?.recentTimestamp ?? null;
     const meta = resolveItemMeta(itemLookup, itemId);
     const worldId = pricedQuality?.currentPriceWorldId || recentQuality?.recentPurchaseWorldId || options.scopeWorldId || null;
 

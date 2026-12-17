@@ -38,7 +38,7 @@ export async function fetchJson(url, options = {}) {
     if (!response.ok) {
       throw new Error(`请求失败 ${response.status}: ${url}`);
     }
-    return response.json();
+    return await response.json();
   } catch (error) {
     if (timedOut) {
       const timeoutError = new Error(`请求超时: ${url}`);

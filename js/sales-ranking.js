@@ -1,6 +1,6 @@
 import { MARKET_API, SALES_RANKING_STORAGE_KEY, SALES_RANKING_LIMIT, SALES_RANKING_BATCH_SIZE, SALES_RANKING_CONCURRENCY, SALES_RANKING_BATCH_TIMEOUT_MS, SALES_RANKING_CACHE_TTL_MS, SALES_RANKING_STORAGE_TTL_MS } from "./state.js";
 import { getItem, getItemAliasMeta, getPreferredItemName, getPreferredItemNameById } from "./item-mapping.js";
-import { getWorldNameById } from "./market.js";
+import { getWorldNameById, uploadAge } from "./market.js";
 import { fetchJson, runWithConcurrency } from "./net.js";
 import { getCalculationApi } from "./recipe-profit.js";
 import { dom, state } from "./state.js";
@@ -87,7 +87,7 @@ export async function loadSalesRanking() {
       if (token === state.salesRankingToken && !preview) {
         renderSalesRankingLoading(scope, processed, total);
       }
-    }, { forceRefresh: true });
+    }, { forceRefresh: true, token });
     if (token !== state.salesRankingToken) {
       return;
     }
@@ -133,24 +133,28 @@ export async function getSalesRanking(scope, onProgress, options = {}) {
   onProgress?.(processed, targetIds.length);
 
   await runWithConcurrency(batches, SALES_RANKING_CONCURRENCY, async (batch) => {
-    try {
-      const payload = await fetchAggregatedMarket(scope.apiName, batch, {
-        timeoutMs: SALES_RANKING_BATCH_TIMEOUT_MS,
-      });
-      if (!payload || !Array.isArray(payload.results)) {
-        throw new Error("Universalis 销售聚合数据格式无效");
+    const missing = new Set(batch);
+    for (let attempt = 0; attempt < 2 && missing.size; attempt++) {
+      if (options.token != null && options.token !== state.salesRankingToken) return;
+      try {
+        const payload = await fetchAggregatedMarket(scope.apiName, [...missing], {
+          timeoutMs: SALES_RANKING_BATCH_TIMEOUT_MS,
+        });
+        if (!Array.isArray(payload?.results)) throw new Error("销售聚合数据格式无效");
+        for (const row of payload.results) {
+          if (missing.delete(Number(row?.itemId ?? row?.itemID))) allResults.push(row);
+        }
+      } catch (error) {
+        console.error("销售排行批次读取失败", error);
       }
-      allResults.push(...payload.results);
-    } catch (error) {
-      console.error("销售排行批次读取失败", error);
-      failedBatches.push({ batch, error });
-    } finally {
-      processed += batch.length;
-      onProgress?.(processed, targetIds.length);
     }
+    if (missing.size) failedBatches.push([...missing]);
+    processed += batch.length;
+    onProgress?.(processed, targetIds.length);
   });
 
-  if (batches.length && failedBatches.length === batches.length) {
+  if (options.token != null && options.token !== state.salesRankingToken) return null;
+  if (!allResults.length) {
     throw new Error("Universalis 销售排行请求全部失败");
   }
 
@@ -339,11 +343,18 @@ export async function getMarketableItemIds() {
   return promise;
 }
 
+let nextRequestAt = 0;
+
 export async function fetchAggregatedMarket(scopeName, itemIds, options = {}) {
   const idText = itemIds.map(Number).filter(Boolean).join(",");
   if (!idText) {
     return { results: [], failedItems: [] };
   }
+  // Space requests across workers and retries to stay below the API limit.
+  const now = Date.now();
+  const wait = Math.max(0, nextRequestAt - now);
+  nextRequestAt = now + wait + 65;
+  if (wait) await new Promise(resolve => setTimeout(resolve, wait));
   return fetchJson(`${MARKET_API}/aggregated/${encodeURIComponent(scopeName)}/${encodeURIComponent(idText)}`, {
     timeoutMs: options.timeoutMs,
   });
@@ -366,7 +377,7 @@ export function renderSalesRankingResult(ranking, options = {}) {
   const loadSummary = options.isCachePreview
     ? refreshText
     : ranking?.failedBatchCount > 0
-    ? `已载入 ${formatNumber(ranking.loadedItemCount || rowCount)} 条返回数据，${formatNumber(ranking.failedBatchCount)} 个批次读取失败，当前结果为部分数据。`
+    ? `已载入 ${formatNumber(ranking.loadedItemCount)} / ${formatNumber(ranking.requestedItemCount)} 个物品，仍缺 ${formatNumber(ranking.requestedItemCount - ranking.loadedItemCount)} 个，当前结果为部分数据。`
     : `已载入 ${formatNumber(ranking.loadedItemCount || rowCount)} 条返回数据。`;
   dom.salesRankingStatus.innerHTML = `<div class="notice notice--soft">已载入 ${escapeHtml(scopeName)} 销售排行，默认展示前 ${ranking?.limit || SALES_RANKING_LIMIT} 名。${loadSummary}</div>`;
   dom.salesRankingSummary.innerHTML = `
@@ -438,7 +449,7 @@ export function renderSalesRankingTable() {
         <td>${row.currentPrice == null ? "暂无" : formatPrice(row.currentPrice)}</td>
         <td>${formatNumber(Math.round(row.saleQuantity || 0))}</td>
         <td>${row.averageSalePrice == null ? "暂无" : formatPrice(Math.round(row.averageSalePrice))}</td>
-        <td>${formatTime(row.updatedAt)}</td>
+        <td title="${formatTime(row.updatedAt)}">${row.currentPrice == null ? formatTime(row.updatedAt) : uploadAge(row.updatedAt)}</td>
       </tr>
     `;
   }).join("");

@@ -94,7 +94,8 @@ export function createInlineMarketCalculations() {
     const saleQuantity = qualities.reduce((sum, entry) => sum + entry.saleQuantity, 0);
     const salesAmount = qualities.reduce((sum, entry) => sum + entry.salesAmount, 0);
     const uploadTimes = Array.isArray(result?.worldUploadTimes) ? result.worldUploadTimes : [];
-    const scopedUploadTimes = options.scopeWorldId ? uploadTimes.filter((entry) => Number(entry.worldId) === Number(options.scopeWorldId)) : uploadTimes;
+    const priceWorld = pricedQuality?.currentPriceWorldId || options.scopeWorldId;
+    const scopedUploadTimes = priceWorld ? uploadTimes.filter(entry => Number(entry.worldId) === Number(priceWorld)) : uploadTimes;
     const meta = resolveItemMeta(itemLookup, itemId);
     const worldId = pricedQuality?.currentPriceWorldId || recentQuality?.recentPurchaseWorldId || options.scopeWorldId || null;
     return {
@@ -112,7 +113,7 @@ export function createInlineMarketCalculations() {
       scopeName: options.scopeName || "",
       worldId,
       worldName: typeof options.worldNameResolver === "function" ? String(options.worldNameResolver(worldId) || "") : "",
-      updatedAt: maxTimestamp([maxTimestamp(scopedUploadTimes.map((entry) => entry.timestamp)), recentQuality?.recentTimestamp]),
+      updatedAt: pricedQuality ? maxTimestamp(scopedUploadTimes.map(entry => entry.timestamp)) : recentQuality?.recentTimestamp ?? null,
       qualities,
     };
   };
@@ -198,12 +199,13 @@ export async function loadRecipeProfit(recipe, selectedScope = null) {
   panel.innerHTML = `<div class="loading">正在读取 ${escapeHtml(scope.name)} 材料价格并计算利润</div>`;
 
   try {
+    const staleItems = new Set();
     const pricedIngredients = await Promise.all(ingredients.map(async (ingredient) => ({
       ...ingredient,
-      unitPrice: await getLowestMarketPrice(ingredient.itemId, scope),
+      unitPrice: await getLowestMarketPrice(ingredient.itemId, scope, staleItems),
     })));
     const resultItemId = Number(recipe.ItemResultTargetID || recipe.ItemResult?.ID || 0);
-    const resultUnitPrice = resultItemId ? await getLowestMarketPrice(resultItemId, scope) : null;
+    const resultUnitPrice = resultItemId ? await getLowestMarketPrice(resultItemId, scope, staleItems) : null;
     const calc = getCalculationApi();
     const calculation = calc.calculateRecipeProfit({
       recipe,
@@ -212,7 +214,10 @@ export async function loadRecipeProfit(recipe, selectedScope = null) {
       taxRate: SALES_RANKING_TAX_RATE,
       ingredients: pricedIngredients,
     });
-    panel.innerHTML = renderRecipeProfitResult(recipe, calculation, scope);
+    const warning = staleItems.size
+      ? `<div class="notice notice--warn">${staleItems.size} 种物品的最低价已超过 24 小时或上传时间未知，交易前请核实。</div>`
+      : "";
+    panel.innerHTML = warning + renderRecipeProfitResult(recipe, calculation, scope);
   } catch (error) {
     console.error("利润计算失败", error);
     panel.innerHTML = `<div class="notice notice--warn">利润计算失败：${escapeHtml(error?.message || String(error))}</div>`;
@@ -273,7 +278,7 @@ export function parseRecipeProfitScope(rawValue) {
   };
 }
 
-export async function getLowestMarketPrice(itemId, scope) {
+export async function getLowestMarketPrice(itemId, scope, staleItems) {
   const itemRows = await getMarketRows(itemId);
   const rows = itemRows.filter((row) => {
     if (scope.type === "world") {
@@ -284,11 +289,15 @@ export async function getLowestMarketPrice(itemId, scope) {
     }
     return true;
   });
-  const priced = rows
-    .map((row) => row?.qualityStats?.all?.minPrice ?? row?.minPrice ?? null)
-    .filter((price) => price != null)
-    .sort((left, right) => left - right);
-  return priced[0] ?? null;
+  if (!rows.length || rows.some(row => row.fetchFailed)) {
+    throw new Error("区服价格读取不完整，请稍后重试");
+  }
+  const best = rows.filter(row => row.minPrice != null)
+    .sort((a, b) => a.minPrice - b.minPrice || b.lastUploadTime - a.lastUploadTime)[0];
+  if (best && (!best.lastUploadTime || Date.now() - best.lastUploadTime >= 86400000)) {
+    staleItems?.add(itemId);
+  }
+  return best?.minPrice ?? null;
 }
 
 export function renderRecipeProfitResult(recipe, calculation, scope) {
