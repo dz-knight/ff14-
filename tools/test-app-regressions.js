@@ -145,6 +145,7 @@ function createSearchHarness(options = {}) {
     state: { searchToken: 0, entityLoadToken: 0 },
     console: { error() {} },
     setLoadingState(keyword) { events.push(`loading:${keyword}`); },
+    prepareSearch: async () => {},
     resolveKnownItemAlias() { return null; },
     searchItemsFromMapping() { return options.localItems || []; },
     normalizeSearchKey(value) { return String(value); },
@@ -229,22 +230,17 @@ async function testRejectedQuestCacheIsEvicted() {
   );
   let attempts = 0;
   const context = {
-    state: { caches: { quest: new Map() } },
-    questColumns: [],
-    ENCYCLOPEDIA_API: "https://example.invalid",
-    fetchJson() {
+    async loadQuests() {
       attempts += 1;
-      return attempts === 1
-        ? Promise.reject(new Error("temporary failure"))
-        : Promise.resolve({ ID: 7 });
+      if (attempts === 1) throw new Error("temporary failure");
+      return { quests: new Map([[7, { ID: 7 }]]) };
     },
-    encodeURIComponent,
   };
   vm.createContext(context);
   vm.runInContext(`${source}; globalThis.getQuestForTest = getQuest;`, context);
 
   await assert.rejects(() => context.getQuestForTest(7), /temporary failure/);
-  assert.equal(context.state.caches.quest.has(7), false);
+  await assert.rejects(() => context.getQuestForTest(-1), /任务 ID 无效/);
   const recovered = await context.getQuestForTest(7);
   assert.equal(recovered.ID, 7);
   assert.equal(attempts, 2);
@@ -267,7 +263,7 @@ async function testCombinedSearchFailureIsRetryable() {
   vm.runInContext(`${source}; globalThis.searchEntitiesForTest = searchEntities;`, context);
   await assert.rejects(
     () => context.searchEntitiesForTest("unknown"),
-    /远程物品与任务数据源均不可用/
+    /物品与任务资料暂不可用/
   );
   assert.equal(context.state.caches.search.size, 0, "failed combined search must be retryable");
 
@@ -307,30 +303,6 @@ async function testCombinedSearchFailureIsRetryable() {
 }
 
 async function testOptionalCachesRecover() {
-  const recipeSource = extractBlock(
-    "async function getRecipe",
-    "\n}\n\nasync function getGatheringEntry"
-  );
-  let recipeAttempts = 0;
-  const recipeContext = {
-    state: { caches: { recipe: new Map() } },
-    recipeColumns: [],
-    ENCYCLOPEDIA_API: "https://example.invalid",
-    fetchJson() {
-      recipeAttempts += 1;
-      return recipeAttempts === 1
-        ? Promise.reject(new Error("temporary failure"))
-        : Promise.resolve({ ID: 8 });
-    },
-    encodeURIComponent,
-  };
-  vm.createContext(recipeContext);
-  vm.runInContext(`${recipeSource}; globalThis.getRecipeForTest = getRecipe;`, recipeContext);
-  assert.equal(await recipeContext.getRecipeForTest(8), null);
-  assert.equal(recipeContext.state.caches.recipe.has(8), false);
-  assert.equal((await recipeContext.getRecipeForTest(8)).ID, 8);
-  assert.equal(recipeAttempts, 2);
-
   // getMarketRows is followed by buildWorldRowsFromPayload in js/market.js
   // (the ES-module split reordered functions; renderItemOverview now lives in
   // js/search.js much later, which would swallow unrelated helpers).
@@ -386,7 +358,7 @@ async function testLoadItemPageCompletes() {
       currentCraftRecipes: new Map(),
     },
     getItemAliasMeta: () => null,
-    dom: { searchInput: { value: "" }, craftPanel: {}, usagePanel: {}, obtainPanel: {} },
+    dom: { searchInput: { value: "" }, craftPanel: {}, usagePanel: {}, obtainPanel: { insertAdjacentHTML() {} } },
     console: { error() {} },
     getItem: async () => ({ ID: 99, Name: "测试物品", GameContentLinks: {} }),
     getPreferredItemName: (item) => item.Name,
@@ -394,15 +366,14 @@ async function testLoadItemPageCompletes() {
     renderItemOverview() {},
     renderMarketOverview() {},
     renderPriceTable() {},
-    uniqueNumbers: () => [],
-    flattenLinkValues: () => [],
-    flattenLinkObject: () => [],
-    getGilShopIds: () => [],
+    previewPrices: () => null,
+    rememberPrices() {},
+    setSearchButtonBusy() {},
     getMarketRows: async () => [],
-    getRecipe: async () => null,
-    getGatheringEntry: async () => null,
-    searchQuests: async () => [],
-    getShopSources: async () => [],
+    loadDetails: async () => ({}),
+    getCatalogDetails: async () => ({ usage: [], craft: [], shopIds: [] }),
+    getGathering: async () => ({ gather: [] }),
+    loadQuests: async () => ({ rewards: new Map() }),
     renderObtainPanel() {},
     renderCraftPanel() {},
     renderUsagePanel() {},

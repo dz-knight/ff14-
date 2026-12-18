@@ -152,14 +152,7 @@ export function getRankingIconFallbackUrls(row, primaryUrl) {
   };
   if (normalizedPath) {
     addUrl(iconPathToXivApiAssetUrl(normalizedPath));
-    addUrl(`https://cafemaker.wakingsands.com/i/${normalizedPath}`);
     addUrl(`https://xivapi.com/i/${normalizedPath}`);
-  }
-  if (primary.includes("cafemaker.wakingsands.com/i/")) {
-    addUrl(primary.replace("https://cafemaker.wakingsands.com/i/", "https://xivapi.com/i/"));
-  }
-  if (primary.includes("xivapi.com/i/")) {
-    addUrl(primary.replace("https://xivapi.com/i/", "https://cafemaker.wakingsands.com/i/"));
   }
   return urls;
 }

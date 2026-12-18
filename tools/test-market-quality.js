@@ -79,10 +79,6 @@ function createHarness() {
     buildWikiSearchUrl: () => "",
   };
   vm.createContext(context);
-  // After the ES-module split, the quality block (getActiveMarketQuality … the
-  // data-market-quality click listener) spans market.js + the app.js entry's
-  // trailing listener. Slice market.js from getActiveMarketQuality to its end,
-  // then append the click listener from app.js so the delegated handler exists.
   const stripModule = (src) => src
     .replace(/^import[^\n]*$/gm, "")
     .replace(/^export\s+(async\s+function|function|const|let|var|class)/gm, "$1")
@@ -90,17 +86,15 @@ function createHarness() {
     .replace(/^export\s+default\s+/gm, "")
     .replace(/\r\n/g, "\n");
   const marketSrc = stripModule(fs.readFileSync(path.join(root, "js", "market.js"), "utf8"));
-  const marketQualityBlock = marketSrc.slice(marketSrc.indexOf("getActiveMarketQuality") >= 0
-    ? marketSrc.indexOf("getActiveMarketQuality") - "function ".length
-    : 0);
+  const marketQualityBlock = marketSrc;
+  const mappingSrc = stripModule(fs.readFileSync(path.join(root, "js", "item-mapping.js"), "utf8"));
   const appSrc = stripModule(fs.readFileSync(path.join(root, "app.js"), "utf8"));
   const qualityListenerIdx = appSrc.indexOf('[data-market-quality]');
   const qualityListener = qualityListenerIdx >= 0
     ? appSrc.slice(appSrc.lastIndexOf("document.addEventListener", qualityListenerIdx))
     : "";
   vm.runInContext([
-    section("async function fetchItemWithFallback(", "async function getQuest("),
-    section("function getAliasDisplayName(", "async function openWikiSearch("),
+    mappingSrc.slice(mappingSrc.indexOf("function getAliasDisplayName")),
     section("function renderItemOverview(", "function renderQuestOverview("),
     marketQualityBlock,
     qualityListener,

@@ -79,10 +79,11 @@ export function syncSalesRankingScopeOptions() {
     state.salesRankingScope = options[0].value;
   }
   dom.salesRankingScope.value = state.salesRankingScope;
-  renderSalesRankingIdle();
+  if (!state.currentSalesRanking && !dom.salesRankingButton?.disabled) renderSalesRankingIdle();
 }
 
 export async function getMarketRows(itemId) {
+  if (state.worldRequest) await state.worldRequest;
   const cached = state.caches.market.get(itemId);
   if (cached && Date.now() - cached.loadedAt < MARKET_CACHE_TTL_MS) {
     return cached.promise;
@@ -91,7 +92,8 @@ export async function getMarketRows(itemId) {
   let failedDataCenters = 0;
   const promise = Promise.all(
     state.dataCenters.map(async (dataCenter) => {
-      const url = `${MARKET_API}/${encodeURIComponent(dataCenter.name)}/${itemId}`;
+      const fields = "worldUploadTimes,listings.worldID,listings.hq,listings.listingID,listings.pricePerUnit,listings.quantity";
+      const url = `${MARKET_API}/${encodeURIComponent(dataCenter.name)}/${itemId}?entries=0&fields=${fields}`;
       try {
         const payload = await fetchJson(url);
         if (!Array.isArray(payload?.listings)) throw new Error("市场数据格式无效");
@@ -325,9 +327,11 @@ export function renderMarketOverview(item, worldRows) {
     && Number(state.currentEntity.data?.ID) === Number(item?.ID)
     && !worldRows.length;
 
+  const snapshot = state.priceSnapshot;
   const unavailable = failed || (!worldRows.length && state.marketStatus === "error");
   const markup = `
-    ${unavailable ? '<div class="notice notice--warn">部分或全部区服读取失败，下方仅统计已取得的价格。请重新查询。</div>' : ""}
+    ${snapshot ? `<div class="notice notice--warn">上次查询 · ${formatTime(snapshot)} · ${state.marketStatus === "error" ? "刷新失败，仅供参考" : "正在刷新报价"}</div>` : ""}
+    ${unavailable && !snapshot ? '<div class="notice notice--warn">部分或全部区服读取失败，下方仅统计已取得的价格。请重新查询。</div>' : ""}
     <div class="market-quality-row" role="group" aria-label="商品品质筛选">
       <span>品质：</span>
       ${qualityOptions.map((entry) => `
@@ -367,6 +371,32 @@ export function renderMarketOverview(item, worldRows) {
   `;
 
   dom.marketOverview.innerHTML = wrapCard("市场总览", `${getPreferredItemName(item) || item.Name_en} ${modeLabel} ${regionLabel}价格`, markup);
+}
+
+// Store only per-world totals, never player or retainer information.
+const snapshotKey = "ff14_market_cn_last_v1";
+export function previewPrices(itemId) {
+  try {
+    const entry = JSON.parse(localStorage.getItem(snapshotKey) || "[]").find(x => x.id === itemId);
+    if (entry && Number.isFinite(entry.time) && entry.time <= Date.now() && Date.now() - entry.time < 86400000 &&
+        Array.isArray(entry.rows) && entry.rows.length && entry.rows.every(r =>
+          typeof r?.worldName === "string" && r.qualityStats?.all && r.qualityStats.hq && r.qualityStats.nq)) {
+      return entry;
+    }
+  } catch { /* Storage is optional. */ }
+  return null;
+}
+
+export function rememberPrices(id, rows) {
+  if (!rows.length || rows.some(r => r.fetchFailed)) return;
+  try {
+    const time = state.caches.market.get(id)?.loadedAt || Date.now();
+    const old = JSON.parse(localStorage.getItem(snapshotKey) || "[]");
+    const entries = [{ id, time, rows }, ...old.filter(r => r.id !== id && time - r.time < 86400000)];
+    const json = JSON.stringify(entries.slice(0, 40));
+    localStorage.setItem(snapshotKey, json);
+    if (globalThis.__HOST_BRIDGE__) window.chrome?.webview?.postMessage({ type: "market-snapshots", json });
+  } catch { /* A full or unavailable store must not hide a successful quote. */ }
 }
 
 export function uploadAge(timestamp, now = Date.now()) {
@@ -411,7 +441,9 @@ export function renderPriceTable() {
     return;
   }
 
-  dom.priceTableBody.innerHTML = rows.map((row) => {
+  const notice = state.priceSnapshot
+    ? `<tr><td colspan="7" class="table-empty">上次查询 · ${formatTime(state.priceSnapshot)} · ${state.marketStatus === "error" ? "刷新失败" : "正在刷新"}</td></tr>` : "";
+  dom.priceTableBody.innerHTML = notice + rows.map((row) => {
     const stat = getSelectedQualityStat(row);
     if (row.fetchFailed) {
       return `<tr><td>${escapeHtml(getRowMarketRegion(row))}</td><td>${escapeHtml(row.region)}</td>

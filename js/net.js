@@ -61,6 +61,19 @@ export async function fetchJson(url, options = {}) {
   }
 }
 
+// Static data is versioned and can take longer than API responses on a cold visit.
+export async function fetchStaticData(url, validate) {
+  for (const cache of ["force-cache", "reload"]) {
+    try {
+      const data = await fetchJson(url, { cache, timeoutMs: 90000 });
+      if (validate(data)) return data;
+      throw new Error("静态资料内容不完整");
+    } catch (error) {
+      if (cache === "reload") throw error;
+    }
+  }
+}
+
 export async function runWithConcurrency(items, concurrency, worker) {
   const limit = Math.max(1, Number(concurrency) || 1);
   let cursor = 0;

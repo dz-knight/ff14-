@@ -341,6 +341,7 @@ input {
 
 .search-panel__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -373,7 +374,8 @@ input {
   flex-wrap: wrap;
   gap: 6px;
   padding: 4px;
-  min-width: 480px;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--theme-switch-border);
   border-radius: 999px;
   background: var(--theme-switch-bg);

@@ -1,85 +1,51 @@
-import { ENCYCLOPEDIA_API, SEARCH_RESULT_LIMIT, SEARCH_REMOTE_TIMEOUT_MS, MAX_SEARCH_QUERY_LENGTH } from "./state.js";
-import { debugLog } from "./debug-log.js";
-import { fetchJson } from "./net.js";
-import { FETCH_LIMITS, dom, questColumns, state } from "./state.js";
-import { collectQuestRewards, escapeHtml, formatNumber, formatQuestCoordinate, wrapCard } from "./utils.js";
+import { readAsset } from "./data-cache.js";
+import { FETCH_LIMITS, dom, SEARCH_RESULT_LIMIT, MAX_SEARCH_QUERY_LENGTH } from "./state.js";
+import { escapeHtml, formatNumber, formatQuestCoordinate, wrapCard, normalizeSearchKey } from "./utils.js";
 import { renderBackgroundIconStyle, renderOverviewIcon, renderRouteLink, renderWikiOpenButton } from "./wiki.js";
 
+let pendingQuests;
+export function loadQuests() {
+  pendingQuests ??= readAsset("quests", rows => Array.isArray(rows) && rows.length &&
+    rows.every(row => row.ID && row.Name && Array.isArray(row.Previous) && Array.isArray(row.rewards)))
+    .then(rows => {
+      const quests = new Map(rows.map(q => [q.ID, { ...q, key: normalizeSearchKey(q.Name), next: [] }]));
+      const rewards = new Map();
+      for (const q of quests.values()) {
+        for (const id of q.Previous) quests.get(id)?.next.push(q.ID);
+        for (const reward of q.rewards) {
+          if (!rewards.has(reward.item)) rewards.set(reward.item, new Set());
+          rewards.get(reward.item).add(q);
+        }
+      }
+      return { quests, rewards };
+    }).catch(error => { pendingQuests = null; throw error; });
+  return pendingQuests;
+}
+
 export async function getQuest(questId) {
-  questId = Number(questId);
-  if (!Number.isSafeInteger(questId) || questId <= 0) {
-    throw new Error("任务 ID 无效");
-  }
-  if (!state.caches.quest.has(questId)) {
-    const columns = encodeURIComponent(questColumns.join(","));
-    const url = `${ENCYCLOPEDIA_API}/quest/${questId}?language=chs&columns=${columns}`;
-    const promise = fetchJson(url).then((payload) => {
-      const returnedId = Number(payload?.ID);
-      if (!Number.isSafeInteger(returnedId) || returnedId !== questId) {
-        throw new Error(`任务 #${questId} 的数据格式无效`);
-      }
-      return payload;
-    }).catch((error) => {
-      if (state.caches.quest.get(questId) === promise) {
-        state.caches.quest.delete(questId);
-      }
-      throw error;
-    });
-    state.caches.quest.set(questId, promise);
-  }
-  return state.caches.quest.get(questId);
+  const id = Number(questId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("任务 ID 无效");
+  const quest = (await loadQuests()).quests.get(id);
+  if (!quest) throw new Error(`国服任务库没有收录任务 #${id}`);
+  return quest;
 }
 
 export async function getQuestChainData(quest) {
-  const previous = [];
-  const next = [];
-  const rootQuestId = Number(quest.ID);
-  const visitedPrevious = new Set([rootQuestId]);
-  const visitedNext = new Set([rootQuestId]);
-
-  await collectPreviousQuestChain(quest, previous, visitedPrevious);
-  await collectNextQuestChain(quest, next, visitedNext);
-
-  return {
-    previous: previous.reverse(),
-    next,
-  };
-}
-
-export async function collectPreviousQuestChain(quest, target, visited) {
-  if (target.length >= FETCH_LIMITS.questChain) {
-    return;
+  const { quests } = await loadQuests();
+  function traverse(field) {
+    const seen = new Set([quest.ID]);
+    const queue = [...quest[field]];
+    const result = [];
+    for (let i = 0; i < queue.length && result.length < FETCH_LIMITS.questChain; i++) {
+      const row = quests.get(queue[i]);
+      if (!row || seen.has(row.ID)) continue;
+      seen.add(row.ID);
+      result.push(row);
+      queue.push(...row[field]);
+    }
+    return result;
   }
-  const previousCandidates = [
-    { id: quest.PreviousQuest0TargetID, name: quest.PreviousQuest0?.Name },
-    { id: quest.PreviousQuest1TargetID, name: quest.PreviousQuest1?.Name },
-    { id: quest.PreviousQuest2TargetID, name: quest.PreviousQuest2?.Name },
-  ]
-    .map((entry) => ({ ...entry, id: Number(entry.id) }))
-    .filter((entry) => Number.isSafeInteger(entry.id) && entry.id > 0 && !visited.has(entry.id));
-
-  for (const entry of previousCandidates) {
-    if (target.length >= FETCH_LIMITS.questChain) break;
-    visited.add(entry.id);
-    const previousQuest = await getQuest(entry.id);
-    await collectPreviousQuestChain(previousQuest, target, visited);
-    target.push(previousQuest);
-  }
-}
-
-export async function collectNextQuestChain(quest, target, visited) {
-  if (target.length >= FETCH_LIMITS.questChain) {
-    return;
-  }
-  const nextId = Number(quest.NextQuestTargetID);
-  if (!Number.isSafeInteger(nextId) || nextId <= 0 || visited.has(nextId)) {
-    return;
-  }
-
-  visited.add(nextId);
-  const nextQuest = await getQuest(nextId);
-  target.push(nextQuest);
-  await collectNextQuestChain(nextQuest, target, visited);
+  return { previous: traverse("Previous"), next: traverse("next") };
 }
 
 export function renderQuestOverview(quest) {
@@ -104,14 +70,14 @@ export function renderQuestOverview(quest) {
       <div class="overview__meta">
         <div class="overview__title">
           <h3>${escapeHtml(questName)}</h3>
-          <span class="overview__subtitle">${escapeHtml(quest.Name_en || "无英文名")} / ${escapeHtml(quest.Name_ja || "无日文名")}</span>
+          <span class="overview__subtitle">任务 #${quest.ID}</span>
         </div>
         <div class="tag-row">${tags}</div>
         <p class="overview__description">
           发布 NPC：${escapeHtml(issuer)}<br>
           区域：${escapeHtml(region)} / ${escapeHtml(mapName)}${location && location !== "未公开" ? ` / ${escapeHtml(location)}` : ""}<br>
           地图坐标：${escapeHtml(coordinateText)}<br>
-          ${quest.Description ? escapeHtml(quest.Description) : "当前接口未提供更多任务描述。"}
+          ${quest.Description ? escapeHtml(quest.Description) : "完整流程可查看国服 Wiki。"}
         </p>
         <div class="link-row">
           <a class="link-button" href="?type=quest&id=${encodeURIComponent(quest.ID)}&name=${encodeURIComponent(quest.Name || quest.Name_en || "")}">当前任务详情</a>
@@ -129,7 +95,9 @@ export function renderQuestPanels(quest, questChain) {
   const mapName = quest.IssuerLocation?.Map?.PlaceName?.Name || "未知地图";
   const location = quest.IssuerLocation?.PlaceName?.Name || "未公开";
   const issuer = quest.IssuerStart?.Name || "未知发布者";
-  const rewards = collectQuestRewards(quest);
+  const rewards = quest.rewards.map(r => ({
+    kind: r.optional ? "optional" : "fixed", name: r.name, itemId: r.item, amount: r.count || 1,
+  }));
   const fixedRewards = rewards.filter((reward) => reward.kind === "fixed");
   const optionalRewards = rewards.filter((reward) => reward.kind === "optional");
 
@@ -241,45 +209,17 @@ export function renderQuestReferenceCard(quest) {
 }
 
 export async function searchQuests(keyword) {
-  const encoded = encodeURIComponent(keyword);
-  const columns = encodeURIComponent("ID,Name,Name_en,Name_ja,Icon,JournalGenre.Name,ClassJobLevel0");
-  const primaryUrl = `${ENCYCLOPEDIA_API}/search?indexes=Quest&string=${encoded}&language=chs&limit=50&columns=${columns}`;
-  let remoteError = null;
-  const primary = await fetchJson(primaryUrl, { timeoutMs: SEARCH_REMOTE_TIMEOUT_MS }).catch((error) => {
-    remoteError = error;
-    debugLog(`[searchQuests:primary-failed] keyword=${keyword} error=${error?.message || error}`);
-    return null;
-  });
-  if (primary && !Array.isArray(primary.Results)) {
-    remoteError = new Error("任务数据源返回格式无效");
-  }
-  const results = Array.isArray(primary?.Results) ? primary.Results.slice(0, SEARCH_RESULT_LIMIT) : [];
-
-  if (results.length > 0) {
-    return results;
-  }
-
-  const fallbackUrl = `${ENCYCLOPEDIA_API}/search?indexes=Quest&string=${encoded}&language=en&limit=50&columns=${columns}`;
-  const fallback = await fetchJson(fallbackUrl, { timeoutMs: SEARCH_REMOTE_TIMEOUT_MS }).catch((error) => {
-    remoteError = remoteError || error;
-    debugLog(`[searchQuests:fallback-failed] keyword=${keyword} error=${error?.message || error}`);
-    return null;
-  });
-  if (fallback && !Array.isArray(fallback.Results)) {
-    remoteError = remoteError || new Error("任务数据源返回格式无效");
-  }
-  if (Array.isArray(fallback?.Results)) {
-    return fallback.Results.slice(0, SEARCH_RESULT_LIMIT);
-  }
-  if (remoteError) {
-    throw new Error(`任务数据源不可用：${remoteError?.message || remoteError}`);
-  }
-  return [];
+  const key = normalizeSearchKey(keyword);
+  if (!key) return [];
+  const { quests } = await loadQuests();
+  return Array.from(quests.values()).filter(q => q.key.includes(key))
+    .sort((a,b) => Number(b.key === key) - Number(a.key === key) || a.Name.length - b.Name.length)
+    .slice(0, SEARCH_RESULT_LIMIT);
 }
 
 export function parseQuestSearchIntent(keyword) {
   const text = String(keyword || "").trim();
-  const match = text.match(/^(?:任务[:：# ]?|quest[:：# ]?|q[:：# ]?)(.+)$/i);
+  const match = text.match(/^(?:任务[:：# ]?|(?:quest|q)(?:[:：# ]|(?=\d)))(.+)$/i);
   if (!match) {
     return { directQuestId: null, forceQuestKeyword: null };
   }

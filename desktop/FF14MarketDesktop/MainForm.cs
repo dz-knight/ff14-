@@ -249,17 +249,16 @@ internal sealed class MainForm : Form
             await _server.StartAsync();
 
             await _marketView.EnsureCoreWebView2Async();
-            await _wikiPreviewView.EnsureCoreWebView2Async();
-            await _wikiView.EnsureCoreWebView2Async();
-            await _wikiResolverView.EnsureCoreWebView2Async();
-
             ConfigureWebView(_marketView, "价格百科");
             ScopePartyFinderUserAgent(_marketView);
+            await AttachPriceCacheAsync(_marketView.CoreWebView2, _server.BaseUri);
+            _marketView.Source = new Uri(_server.BaseUri, "index.html");
+
+            await Task.WhenAll(_wikiPreviewView.EnsureCoreWebView2Async(),
+                _wikiView.EnsureCoreWebView2Async(), _wikiResolverView.EnsureCoreWebView2Async());
             ConfigureWebView(_wikiPreviewView, "Wiki 预览");
             ConfigureWebView(_wikiView, "国服 Wiki");
             ConfigureWebView(_wikiResolverView, "Wiki 解析器");
-
-            _marketView.Source = new Uri(_server.BaseUri, "index.html");
             _wikiView.Source = new Uri(DefaultWikiPage);
 
             _tabs.SelectedIndex = 0;
@@ -277,6 +276,52 @@ internal sealed class MainForm : Form
                 MessageBoxIcon.Error);
             Close();
         }
+    }
+
+    // The loopback server gets a different port at each start. Restore only public price totals.
+    private static async Task AttachPriceCacheAsync(CoreWebView2 core, Uri server)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FF14MarketDesktop");
+        var file = Path.Combine(folder, "price-snapshots-v1.json");
+        const int maxSize = 2 * 1024 * 1024;
+        try
+        {
+            if (File.Exists(file) && new FileInfo(file).Length <= maxSize)
+            {
+                var json = await File.ReadAllTextAsync(file);
+                using var parsed = JsonDocument.Parse(json);
+                if (parsed.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    var origin = JsonSerializer.Serialize(server.GetLeftPart(UriPartial.Authority));
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                        $"if (location.origin === {origin} && !localStorage.getItem('ff14_market_cn_last_v1')) " +
+                        $"localStorage.setItem('ff14_market_cn_last_v1', {JsonSerializer.Serialize(json)});");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+
+        core.WebMessageReceived += (_, args) =>
+        {
+            if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var source) ||
+                source.GetLeftPart(UriPartial.Authority) != server.GetLeftPart(UriPartial.Authority)) return;
+            try
+            {
+                using var message = JsonDocument.Parse(args.WebMessageAsJson);
+                var root = message.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type)
+                    || type.ToString() != "market-snapshots" || !root.TryGetProperty("json", out var data)
+                    || data.ValueKind != JsonValueKind.String) return;
+                var json = data.GetString();
+                if (string.IsNullOrEmpty(json) || json.Length > maxSize) return;
+                using var parsed = JsonDocument.Parse(json);
+                if (parsed.RootElement.ValueKind != JsonValueKind.Array || parsed.RootElement.GetArrayLength() > 40) return;
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(file, json);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        };
     }
 
     private const string PartyFinderUserAgentSuffix =

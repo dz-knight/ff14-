@@ -30,5 +30,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Done. data\item_mapping.min.json regenerated.
+node tools\build-web-data.js
+if errorlevel 1 exit /b 1
+echo Done. Mapping and web indexes regenerated.
 endlocal

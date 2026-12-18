@@ -40,6 +40,11 @@ if (zhSheet is null)
 
 Console.WriteLine($"Loaded Chinese Item sheet from: {sqpackPath}");
 Console.WriteLine($"Rows: {zhSheet.Count}");
+if (args.Contains("--encyclopedia-only"))
+{
+    LocalEncyclopedia.Export(gameData, zhSheet, Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+    return 0;
+}
 
 if (args.Length > 2 && uint.TryParse(args[2], out var inspectId))
 {
@@ -163,6 +168,7 @@ var outputDirectory = Path.GetDirectoryName(fullOutputPath)
     ?? throw new InvalidOperationException("Output path must include a valid directory.");
 Directory.CreateDirectory(outputDirectory);
 var catalog = LocalCatalog.Build(gameData, zhSheet);
+LocalEncyclopedia.Export(gameData, zhSheet, outputDirectory);
 var temporaryOutputPath = Path.Combine(
     outputDirectory,
     $".{Path.GetFileName(fullOutputPath)}.{Guid.NewGuid():N}.tmp");

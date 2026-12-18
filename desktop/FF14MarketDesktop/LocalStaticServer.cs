@@ -31,6 +31,11 @@ internal sealed class LocalStaticServer : IDisposable
         "data/item_mapping.min.json",
         "data/item_aliases.json",
         "data/catalog.min.json",
+        "data/quests.min.json",
+        "data/gather.min.json",
+        "data/web/items.json",
+        "data/web/details.json",
+        "data/web/manifest.json",
     };
 
     // ES module files live under js/. Any *.js file inside that directory is a
@@ -41,7 +46,6 @@ internal sealed class LocalStaticServer : IDisposable
         && !relativePath.Contains("..");
     private static readonly string[] IconSources =
     [
-        "https://cafemaker.wakingsands.com/i/",
         "https://xivapi.com/i/"
     ];
 
@@ -191,7 +195,7 @@ internal sealed class LocalStaticServer : IDisposable
             if (Path.GetFileName(fullPath).Equals("app.js", StringComparison.OrdinalIgnoreCase))
             {
                 var content = Encoding.UTF8.GetString(bytes);
-                if (!content.Contains("window.__HOST_BRIDGE__")) 
+                if (!content.Contains("window.__HOST_BRIDGE__"))
                 {
                     content = "window.__HOST_BRIDGE__ = true;\n" + content;
                     bytes = Encoding.UTF8.GetBytes(content);
@@ -224,7 +228,8 @@ internal sealed class LocalStaticServer : IDisposable
     {
         var relative = Path.GetRelativePath(_rootPath, fullPath)
             .Replace(Path.DirectorySeparatorChar, '/');
-        return PublicFiles.Contains(relative) || IsPublicModulePath(relative);
+        return PublicFiles.Contains(relative) || IsPublicModulePath(relative)
+            || Regex.IsMatch(relative, @"^data/web/prefix-[0-9]{1,2}\.json$");
     }
 
     internal static bool IsPathWithinRoot(string rootPath, string candidatePath)
